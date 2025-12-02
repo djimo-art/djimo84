@@ -1,0 +1,462 @@
+{
+  "nodes": [
+    {
+      "id": "whatsappWebhook",
+      "data": {
+        "label": "WhatsApp Webhook In",
+        "name": "whatsappWebhook",
+        "type": "Webhook",
+        "inputs": {},
+        "outputs": {
+          "output": {
+            "type": "string",
+            "label": "Message Content"
+          },
+          "customer_id": {
+            "type": "string",
+            "label": "Customer ID"
+          },
+          "customer_name": {
+            "type": "string",
+            "label": "Customer Name"
+          },
+          "media_url": {
+            "type": "string",
+            "label": "Media URL (if any)"
+          }
+        },
+        "customNodeData": {
+          "webhookPath": "/whatsapp/inbound"
+        }
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "mediaCheck",
+      "data": {
+        "label": "Media Check",
+        "name": "conditionalNode",
+        "type": "ConditionalNode",
+        "inputs": {
+          "media_url": {
+            "type": "string",
+            "label": "Media URL"
+          }
+        },
+        "outputs": {
+          "has_media": {
+            "type": "boolean",
+            "label": "Has Media"
+          },
+          "no_media": {
+            "type": "boolean",
+            "label": "No Media"
+          }
+        },
+        "customNodeData": {
+          "conditions": [
+            {"output": "has_media", "condition": "media_url != null && media_url != ''"},
+            {"output": "no_media", "condition": "media_url == null || media_url == ''"}
+          ]
+        }
+      },
+      "position": {
+        "x": 150,
+        "y": 150
+      }
+    },
+    {
+      "id": "classifier",
+      "data": {
+        "label": "Classifier / Keyword Detector",
+        "name": "classifier",
+        "type": "Classifier",
+        "inputs": {
+          "input": {
+            "type": "string",
+            "label": "Message Content"
+          }
+        },
+        "outputs": {
+          "intent": {
+            "type": "string",
+            "label": "Detected Intent"
+          },
+          "keywords": {
+            "type": "string",
+            "label": "Detected Keywords"
+          }
+        },
+        "customNodeData": {
+          "model": "gpt-4.1-mini",
+          "prompt": "Classify the user message into one of these intents: salutation, infos, prix, rdv, support, promotion, other. Also extract relevant keywords. Output a JSON object: {\"intent\": \"...\", \"keywords\": \"...\"}"
+        }
+      },
+      "position": {
+        "x": 450,
+        "y": 0
+      }
+    },
+    {
+      "id": "databaseWriter",
+      "data": {
+        "label": "Database Writer (Log Interaction)",
+        "name": "databaseWriter",
+        "type": "DatabaseWriter",
+        "inputs": {
+          "customer_id": {
+            "type": "string",
+            "label": "Customer ID"
+          },
+          "message": {
+            "type": "string",
+            "label": "Message"
+          },
+          "action": {
+            "type": "string",
+            "label": "Action Performed"
+          }
+        },
+        "outputs": {},
+        "customNodeData": {
+          "databaseType": "Airtable",
+          "tableName": "WhatsApp_Logs"
+        }
+      },
+      "position": {
+        "x": 450,
+        "y": 200
+      }
+    },
+    {
+      "id": "conditionalRouter",
+      "data": {
+        "label": "Conditional Router (Intent)",
+        "name": "conditionalRouter",
+        "type": "ConditionalNode",
+        "inputs": {
+          "input": {
+            "type": "string",
+            "label": "Intent"
+          }
+        },
+        "outputs": {
+          "salutation": {
+            "type": "boolean",
+            "label": "Intent: salutation"
+          },
+          "infos": {
+            "type": "boolean",
+            "label": "Intent: infos"
+          },
+          "prix": {
+            "type": "boolean",
+            "label": "Intent: prix"
+          },
+          "rdv": {
+            "type": "boolean",
+            "label": "Intent: rdv"
+          },
+          "file_request": {
+            "type": "boolean",
+            "label": "Intent: file_request (e.g., catalogue)"
+          },
+          "default": {
+            "type": "boolean",
+            "label": "Default/LLM"
+          }
+        },
+        "customNodeData": {
+          "conditions": [
+            {"output": "salutation", "condition": "input == 'salutation'"},
+            {"output": "infos", "condition": "input == 'infos'"},
+            {"output": "prix", "condition": "input == 'prix'"},
+            {"output": "rdv", "condition": "input == 'rdv'"},
+            {"output": "file_request", "condition": "input.includes('catalogue') || input.includes('fichier')"}
+          ]
+        }
+      },
+      "position": {
+        "x": 750,
+        "y": 0
+      }
+    },
+    {
+      "id": "llmResponse",
+      "data": {
+        "label": "LLM Response Generator",
+        "name": "llmResponse",
+        "type": "LLMNode",
+        "inputs": {
+          "prompt": {
+            "type": "string",
+            "label": "System Prompt"
+          },
+          "context": {
+            "type": "string",
+            "label": "Conversation Context"
+          },
+          "last_message": {
+            "type": "string",
+            "label": "Last Message"
+          },
+          "intent": {
+            "type": "string",
+            "label": "Intent"
+          },
+          "keywords": {
+            "type": "string",
+            "label": "Keywords"
+          }
+        },
+        "outputs": {
+          "response": {
+            "type": "string",
+            "label": "Generated Response"
+          }
+        },
+        "customNodeData": {
+          "model": "gpt-4.1-mini",
+          "systemMessage": "You are a helpful and professional WhatsApp assistant for {customer_name}. Respond to the user's last message: {last_message} based on the intent: {intent} and keywords: {keywords}. Keep it concise and action-oriented. If the context is 'File Not Found Error', apologize and ask the user to try a different request."
+        }
+      },
+      "position": {
+        "x": 1050,
+        "y": 300
+      }
+    },
+    {
+      "id": "fileSelector",
+      "data": {
+        "label": "File Selector (Catalogue/Media)",
+        "name": "fileSelector",
+        "type": "FileSelectorNode",
+        "inputs": {
+          "keyword": {
+            "type": "string",
+            "label": "Keyword/Catalogue Item"
+          }
+        },
+        "outputs": {
+          "file_path": {
+            "type": "string",
+            "label": "File Path"
+          },
+          "error_message": {
+            "type": "string",
+            "label": "Error Message (File Not Found)"
+          }
+        },
+        "customNodeData": {
+          "cataloguePath": "/catalogue/",
+          "mediaPath": "/media/whatsapp/",
+          "searchLogic": "Search for {keyword} in catalogue JSON or media folder. If not found, return error message."
+        }
+      },
+      "position": {
+        "x": 1200,
+        "y": 0
+      }
+    },
+    {
+      "id": "fileErrorCheck",
+      "data": {
+        "label": "File Error Check",
+        "name": "conditionalNode",
+        "type": "ConditionalNode",
+        "inputs": {
+          "file_path": {
+            "type": "string",
+            "label": "File Path"
+          },
+          "error_message": {
+            "type": "string",
+            "label": "Error Message"
+          }
+        },
+        "outputs": {
+          "file_found": {
+            "type": "boolean",
+            "label": "File Found"
+          },
+          "file_not_found": {
+            "type": "boolean",
+            "label": "File Not Found"
+          }
+        },
+        "customNodeData": {
+          "conditions": [
+            {"output": "file_found", "condition": "file_path != null && file_path != ''"},
+            {"output": "file_not_found", "condition": "error_message != null && error_message != ''"}
+          ]
+        }
+      },
+      "position": {
+        "x": 1200,
+        "y": 0
+      }
+    },
+    {
+      "id": "whatsappSender",
+      "data": {
+        "label": "WhatsApp Sender",
+        "name": "whatsappSender",
+        "type": "WhatsAppSender",
+        "inputs": {
+          "customer_id": {
+            "type": "string",
+            "label": "Customer ID"
+          },
+          "text_message": {
+            "type": "string",
+            "label": "Text Message"
+          },
+          "file_path": {
+            "type": "string",
+            "label": "File Path (Optional)"
+          }
+        },
+        "outputs": {},
+        "customNodeData": {
+          "apiKey": "YOUR_WHATSAPP_API_KEY"
+        }
+      },
+      "position": {
+        "x": 1500,
+        "y": 150
+      }
+    },
+    {
+      "id": "scheduler",
+      "data": {
+        "label": "Scheduler (Follow-up Relance)",
+        "name": "scheduler",
+        "type": "SchedulerNode",
+        "inputs": {
+          "customer_id": {
+            "type": "string",
+            "label": "Customer ID"
+          },
+          "message": {
+            "type": "string",
+            "label": "Follow-up Message"
+          },
+          "schedule": {
+            "type": "string",
+            "label": "Schedule (e.g., +24h, +3d)"
+          }
+        },
+        "outputs": {},
+        "customNodeData": {
+          "defaultSchedule": "+24h",
+          "inactivitySchedule": "+3d,+7d",
+          "messageTemplate": "Bonjour {customer_name}, nous n'avons pas eu de vos nouvelles suite à votre dernière demande. Êtes-vous toujours intéressé ?",
+          "relance3dMessage": "Bonjour {customer_name}, c'est un rappel amical. Avez-vous eu le temps de consulter les informations que nous vous avons envoyées ?",
+          "relance7dMessage": "Bonjour {customer_name}, nous sommes toujours là pour vous aider. N'hésitez pas à nous recontacter si vous avez des questions."
+        }
+      },
+      "position": {
+        "x": 1500,
+        "y": 450
+      }
+    },
+    {
+      "id": "schedulerManager",
+      "data": {
+        "label": "Scheduler Manager (Relance Logic)",
+        "name": "functionNode",
+        "type": "FunctionNode",
+        "inputs": {
+          "customer_id": {
+            "type": "string",
+            "label": "Customer ID"
+          }
+        },
+        "outputs": {
+          "schedule_24h": {
+            "type": "boolean",
+            "label": "Schedule 24h Relance"
+          },
+          "schedule_3d": {
+            "type": "boolean",
+            "label": "Schedule 3d Relance"
+          },
+          "schedule_7d": {
+            "type": "boolean",
+            "label": "Schedule 7d Relance"
+          }
+        },
+        "customNodeData": {
+          "code": "const customerId = inputs.customer_id;\\n// Logic to check customer history/status and decide which relances to schedule\\n// For simplicity, we schedule the 24h relance after any interaction.\\n// To implement 3d/7d relance, you would need to check an external database (Notion/Airtable) for last activity date.\\nreturn { schedule_24h: true, schedule_3d: false, schedule_7d: false };"
+        }
+      },
+      "position": {
+        "x": 1200,
+        "y": 450
+      }
+    }
+  ],
+  "edges": [
+    // Webhook -> Media Check
+    { "id": "e1-media-check", "source": "whatsappWebhook", "target": "mediaCheck", "sourceHandle": "media_url", "targetHandle": "media_url" },
+    // Webhook -> Database Writer (Log initial message)
+    { "id": "e1-3-id", "source": "whatsappWebhook", "target": "databaseWriter", "sourceHandle": "customer_id", "targetHandle": "customer_id" },
+    { "id": "e1-3-msg", "source": "whatsappWebhook", "target": "databaseWriter", "sourceHandle": "output", "targetHandle": "message" },
+    { "id": "e1-3-action", "source": "whatsappWebhook", "target": "databaseWriter", "sourceHandle": "output", "targetHandle": "action", "data": {"value": "Message Received"} },
+    // Media Check -> Classifier (No Media)
+    { "id": "e_media-2", "source": "mediaCheck", "target": "classifier", "sourceHandle": "no_media", "targetHandle": "input", "data": {"value": "{{whatsappWebhook.output}}"} },
+    // Classifier -> Conditional Router
+    { "id": "e2-4", "source": "classifier", "target": "conditionalRouter", "sourceHandle": "intent", "targetHandle": "input" },
+    // Conditional Router -> File Selector (for file_request intent)
+    { "id": "e4-5", "source": "conditionalRouter", "target": "fileSelector", "sourceHandle": "file_request", "targetHandle": "keyword", "data": {"value": "{{classifier.keywords}}"} },
+    // File Selector -> File Error Check
+    { "id": "e5-check-path", "source": "fileSelector", "target": "fileErrorCheck", "sourceHandle": "file_path", "targetHandle": "file_path" },
+    { "id": "e5-check-error", "source": "fileSelector", "target": "fileErrorCheck", "sourceHandle": "error_message", "targetHandle": "error_message" },
+    // File Error Check -> WhatsApp Sender (File found)
+    { "id": "e_check-7-file", "source": "fileErrorCheck", "target": "whatsappSender", "sourceHandle": "file_found", "targetHandle": "file_path", "data": {"value": "{{fileSelector.file_path}}"} },
+    { "id": "e_check-7-id", "source": "whatsappWebhook", "target": "whatsappSender", "sourceHandle": "customer_id", "targetHandle": "customer_id" },
+    // File Error Check -> LLM Response (File not found - generate error message)
+    { "id": "e_check-6-error", "source": "fileErrorCheck", "target": "llmResponse", "sourceHandle": "file_not_found", "targetHandle": "context", "data": {"value": "File Not Found Error: {{fileSelector.error_message}}"} },
+    // Media Check -> LLM Response (Has Media)
+    { "id": "e_media-llm", "source": "mediaCheck", "target": "llmResponse", "sourceHandle": "has_media", "targetHandle": "context", "data": {"value": "Media Received"} },
+    { "id": "e_media-llm-msg", "source": "whatsappWebhook", "target": "llmResponse", "sourceHandle": "output", "targetHandle": "last_message" },
+    { "id": "e_media-llm-url", "source": "whatsappWebhook", "target": "llmResponse", "sourceHandle": "media_url", "targetHandle": "keywords", "data": {"value": "Media URL: {{whatsappWebhook.media_url}}"} },
+    // Conditional Router -> LLM Response (for all other intents/default)
+    { "id": "e4-6-salutation", "source": "conditionalRouter", "target": "llmResponse", "sourceHandle": "salutation", "targetHandle": "context", "data": {"value": "Salutation"} },
+    { "id": "e4-6-infos", "source": "conditionalRouter", "target": "llmResponse", "sourceHandle": "infos", "targetHandle": "context", "data": {"value": "Infos"} },
+    { "id": "e4-6-prix", "source": "conditionalRouter", "target": "llmResponse", "sourceHandle": "prix", "targetHandle": "context", "data": {"value": "Prix"} },
+    { "id": "e4-6-rdv", "source": "conditionalRouter", "target": "llmResponse", "sourceHandle": "rdv", "targetHandle": "context", "data": {"value": "RDV"} },
+    { "id": "e4-6-default", "source": "conditionalRouter", "target": "llmResponse", "sourceHandle": "default", "targetHandle": "context", "data": {"value": "Default"} },
+    // Pass message details to LLM
+    { "id": "e_webhook-llm-msg", "source": "whatsappWebhook", "target": "llmResponse", "sourceHandle": "output", "targetHandle": "last_message" },
+    { "id": "e_classifier-llm-intent", "source": "classifier", "target": "llmResponse", "sourceHandle": "intent", "targetHandle": "intent" },
+    { "id": "e_classifier-llm-keywords", "source": "classifier", "target": "llmResponse", "sourceHandle": "keywords", "targetHandle": "keywords" },
+    // Pass customer name to LLM for system message
+    { "id": "e_webhook-llm-name", "source": "whatsappWebhook", "target": "llmResponse", "sourceHandle": "customer_name", "targetHandle": "prompt", "data": {"value": "{{whatsappWebhook.customer_name}}"} },
+    // LLM Response -> WhatsApp Sender (Text message)
+    { "id": "e6-7-text", "source": "llmResponse", "target": "whatsappSender", "sourceHandle": "response", "targetHandle": "text_message" },
+    { "id": "e6-7-id", "source": "whatsappWebhook", "target": "whatsappSender", "sourceHandle": "customer_id", "targetHandle": "customer_id" },
+    // WhatsApp Sender -> Scheduler Manager
+    { "id": "e7-manager-id", "source": "whatsappSender", "target": "schedulerManager", "sourceHandle": "customer_id", "targetHandle": "customer_id" },
+    // Scheduler Manager -> Scheduler (24h Relance)
+    { "id": "e_manager-8-24h", "source": "schedulerManager", "target": "scheduler", "sourceHandle": "schedule_24h", "targetHandle": "schedule", "data": {"value": "+24h"} },
+    // Scheduler Manager -> Scheduler (3d Relance - Placeholder)
+    { "id": "e_manager-8-3d", "source": "schedulerManager", "target": "scheduler", "sourceHandle": "schedule_3d", "targetHandle": "schedule", "data": {"value": "+3d"} },
+    // Scheduler Manager -> Scheduler (7d Relance - Placeholder)
+    { "id": "e_manager-8-7d", "source": "schedulerManager", "target": "scheduler", "sourceHandle": "schedule_7d", "targetHandle": "schedule", "data": {"value": "+7d"} },
+    { "id": "e_manager-8-id", "source": "whatsappSender", "target": "scheduler", "sourceHandle": "customer_id", "targetHandle": "customer_id" },
+    { "id": "e_manager-8-msg", "source": "whatsappSender", "target": "scheduler", "sourceHandle": "output", "targetHandle": "message", "data": {"value": "{{scheduler.messageTemplate}}"} },
+    // WhatsApp Sender -> Database Writer (Log action)
+    { "id": "e7-3-action", "source": "whatsappSender", "target": "databaseWriter", "sourceHandle": "output", "targetHandle": "action", "data": {"value": "Response Sent"} },
+    { "id": "e7-3-id-log", "source": "whatsappSender", "target": "databaseWriter", "sourceHandle": "customer_id", "targetHandle": "customer_id" },
+    { "id": "e7-3-msg-log", "source": "whatsappSender", "target": "databaseWriter", "sourceHandle": "text_message", "targetHandle": "message" }
+  ]
+  "viewport": {
+    "x": -100,
+    "y": -100,
+    "zoom": 1
+  }
+}
